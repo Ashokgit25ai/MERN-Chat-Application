@@ -160,6 +160,10 @@ const UserList = ({ searchKey, socket, onlineUsers }) => {
 
       dispatch(setAllCurrentChats(allCurrentChats));
     });
+
+    return () => {
+      socket.off("set-message-count");
+    };
   }, [currentUser?._id, dispatch, socket]);
 
   return getData().map((obj) => {
