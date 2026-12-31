@@ -128,9 +128,13 @@ const ChatArea = ({ socket, onlineUsers }) => {
     if (!selectedChatId) return;
 
     try {
+      const memberIds = selectedChatMemberIdsKey
+        ? selectedChatMemberIdsKey.split(",")
+        : [];
+
       socket.emit("clear-unread-messages", {
         chatId: selectedChatId,
-        members: selectedChatMemberIds,
+        members: memberIds,
       });
 
       const response = await clearUnreadMessageCount(selectedChatId);
@@ -187,81 +191,105 @@ const ChatArea = ({ socket, onlineUsers }) => {
     return 'Offline';
   };
 
+  const hasLastMessage = Boolean(selectedChats?.lastMessage);
+  const lastMessageSender = selectedChats?.lastMessage?.sender;
+
   useEffect(() => {
     const loadMessages = async () => {
       await getMessages();
     };
 
     loadMessages();
+  }, [selectedChatId, getMessages]);
 
-    if (
-      selectedChats?.lastMessage &&
-      selectedChats.lastMessage.sender !== user?._id
-    ) {
-      setTimeout(() => {
-        clearUnreadMessages();
-      }, 0);
-
+  useEffect(() => {
+    if (!selectedChatId || !hasLastMessage || lastMessageSender === user?._id) {
+      return;
     }
 
-    socket.off('receive-message').on("receive-message", (message) => {
-      const selectedChats = store.getState().userReducer.selectedChats;
-      if (selectedChats?._id === message.chatId) {
+    const timerId = setTimeout(() => {
+      clearUnreadMessages();
+    }, 0);
+
+    return () => {
+      clearTimeout(timerId);
+    };
+  }, [
+    selectedChatId,
+    hasLastMessage,
+    lastMessageSender,
+    user?._id,
+    clearUnreadMessages,
+  ]);
+
+  useEffect(() => {
+    let typingTimerId;
+    let clearUnreadTimerId;
+
+    const handleReceiveMessage = (message) => {
+      const currentSelectedChats = store.getState().userReducer.selectedChats;
+      if (currentSelectedChats?._id === message.chatId) {
         setAllMessages((prevMsgs) => [...prevMsgs, message]);
       }
 
-      if (selectedChats?._id === message.chatId && message.sender !== user._id) {
-        setTimeout(() => {
+      if (
+        currentSelectedChats?._id === message.chatId &&
+        message.sender !== user?._id
+      ) {
+        clearTimeout(clearUnreadTimerId);
+        clearUnreadTimerId = setTimeout(() => {
           clearUnreadMessages();
         }, 0);
       }
-    });
+    };
 
-    socket
-      .off("messages-count-cleared")
-      .on("messages-count-cleared", (data) => {
-        const allCurrentChats = store.getState().userReducer.allCurrentChats;
-        const selectedChats = store.getState().userReducer.selectedChats;
+    const handleMessagesCountCleared = (data) => {
+      const allCurrentChats = store.getState().userReducer.allCurrentChats;
+      const currentSelectedChats = store.getState().userReducer.selectedChats;
 
-        if (selectedChats?._id === data.chatId) {
-          //Updating the unread msg count
-          const updatedChats = allCurrentChats.map((chat) => {
-            if (chat._id === data.chatId) {
-              return {
-                ...chat,
-                unreadMessagesCount: 0,
-              };
-            }
-            return chat;
-          });
-          dispatch(setAllCurrentChats(updatedChats));
+      if (currentSelectedChats?._id === data.chatId) {
+        // Updating the unread msg count
+        const updatedChats = allCurrentChats.map((chat) => {
+          if (chat._id === data.chatId) {
+            return {
+              ...chat,
+              unreadMessagesCount: 0,
+            };
+          }
+          return chat;
+        });
+        dispatch(setAllCurrentChats(updatedChats));
 
-          //updating the read property in message object
-          setAllMessages((prevMsgs) => {
-            return prevMsgs.map((msg) => {
-              return { ...msg, read: true };
-            });
-          });
-        }
-    });
+        // Updating the read property in message object
+        setAllMessages((prevMsgs) =>
+          prevMsgs.map((msg) => ({ ...msg, read: true })),
+        );
+      }
+    };
 
-    socket.off("started-typing").on('started-typing', data => {
+    const handleStartedTyping = (data) => {
       setData(data);
-      if (selectedChatId === data.chatId && data.sender !== user._id) {
+      if (selectedChatId === data.chatId && data.sender !== user?._id) {
         setIsTyping(true);
-        setTimeout(() => {
+        clearTimeout(typingTimerId);
+        typingTimerId = setTimeout(() => {
           setIsTyping(false);
         }, 2000);
       }
-    })
-
-    return () => {
-      socket.off("receive-message");
-      socket.off("messages-count-cleared");
-      socket.off("started-typing");
     };
 
-  }, [selectedChatId, clearUnreadMessages, dispatch, getMessages, socket, user?._id]);
+    socket.on("receive-message", handleReceiveMessage);
+    socket.on("messages-count-cleared", handleMessagesCountCleared);
+    socket.on("started-typing", handleStartedTyping);
+
+    return () => {
+      clearTimeout(typingTimerId);
+      clearTimeout(clearUnreadTimerId);
+      socket.off("receive-message", handleReceiveMessage);
+      socket.off("messages-count-cleared", handleMessagesCountCleared);
+      socket.off("started-typing", handleStartedTyping);
+    };
+  }, [selectedChatId, clearUnreadMessages, dispatch, socket, user?._id]);
 
   useEffect(() => {
     const msgBoxContainer = document.getElementById("main-chat-box-container");
