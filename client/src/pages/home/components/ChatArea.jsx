@@ -254,6 +254,12 @@ const ChatArea = ({ socket, onlineUsers }) => {
       }
     })
 
+    return () => {
+      socket.off("receive-message");
+      socket.off("messages-count-cleared");
+      socket.off("started-typing");
+    };
+
   }, [selectedChatId, clearUnreadMessages, dispatch, getMessages, socket, user?._id]);
 
   useEffect(() => {

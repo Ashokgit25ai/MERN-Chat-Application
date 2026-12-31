@@ -4,20 +4,60 @@ import Sidebar from './components/Sidebar'
 import ChatArea from './components/ChatArea'
 import { io } from 'socket.io-client'
 import { useSelector, useDispatch } from 'react-redux'
+import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { setSelectedChats } from '../../redux/userSlice'
 
-const socket = io()
+const socket = io({ autoConnect: false })
 const Index = () => {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { selectedChats, user } = useSelector(state => state.userReducer);
   const [onlineUsers, setOnlineUsers] = useState([]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?._id) return;
 
-    socket.emit('join-room', user._id);
-    socket.emit('user-login', user._id);
-  }, [user]);
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
+    const handleConnect = () => {
+      socket.emit('join-room');
+      socket.emit('user-login');
+    };
+
+    const handleConnectError = (error) => {
+      const message = error?.message || 'Socket connection failed';
+      if (message.startsWith('Authentication error')) {
+        toast.error('Session expired. Please login again.');
+        socket.disconnect();
+        localStorage.removeItem('token');
+        sessionStorage.removeItem('selectedChatId');
+        navigate('/login');
+      } else {
+        toast.error('Real-time connection failed. Retrying...');
+      }
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('connect_error', handleConnectError);
+
+    socket.auth = { token };
+    if (socket.connected) {
+      handleConnect();
+    } else {
+      socket.connect();
+    }
+
+    return () => {
+      socket.off('connect', handleConnect);
+      socket.off('connect_error', handleConnectError);
+      socket.disconnect();
+    };
+  }, [user?._id, navigate]);
 
   useEffect(() => {
     if (!user) return;
