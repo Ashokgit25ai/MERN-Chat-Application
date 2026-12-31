@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import "../styles/chatArea.css";
 import { hideLoader, showLoader } from "../../../redux/loaderSlice";
@@ -8,7 +8,8 @@ import { clearUnreadMessageCount } from "../../apiCalls/chat";
 import moment from "moment";
 import store from "./../../../redux/store";
 import { setAllCurrentChats, setSelectedChats } from "../../../redux/userSlice";
-import EmojiPicker from 'emoji-picker-react';
+
+const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 
 const ChatArea = ({ socket, onlineUsers }) => {
@@ -341,7 +342,11 @@ const ChatArea = ({ socket, onlineUsers }) => {
             <div className="message-input-container">
 
               <div className="emoji-picker" style={{width:'100%', display:'flex', padding:'0px, 20px', justifyContent:'right', marginTop:'-20px' }}>
-                {showEmojiPicker && <EmojiPicker style={{width:'300px', height:'30px'}} onEmojiClick={(e) => setMessage((prev) => prev + e.emoji)} />}
+                {showEmojiPicker && (
+                  <Suspense fallback={null}>
+                    <EmojiPicker style={{width:'300px', height:'30px'}} onEmojiClick={(e) => setMessage((prev) => prev + e.emoji)} />
+                  </Suspense>
+                )}
               </div>
               <textarea
                 ref={messageInputRef}

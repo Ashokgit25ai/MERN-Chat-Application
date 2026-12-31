@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
-import ChatArea from './components/ChatArea'
 import { io } from 'socket.io-client'
 import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { setSelectedChats } from '../../redux/userSlice'
+
+const ChatArea = lazy(() => import('./components/ChatArea'))
 
 const socket = io({ autoConnect: false })
 const Index = () => {
@@ -95,7 +96,11 @@ const Index = () => {
       <Header socket={socket}/>
       <div className={`main-content ${selectedChats ? "chat-selected" : ""}`}>
         <Sidebar socket={socket} onlineUsers={onlineUsers}/>
-        {selectedChats && <ChatArea className="chat-area" socket={socket} onlineUsers={onlineUsers}/>}
+        {selectedChats && (
+          <Suspense fallback={null}>
+            <ChatArea className="chat-area" socket={socket} onlineUsers={onlineUsers}/>
+          </Suspense>
+        )}
       </div> 
     </div>
   )
